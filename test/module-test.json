@@ -1,0 +1,12 @@
+{
+  "views": [
+    {"view": "browser", "minModules": 2, "models": ["WBR", "WBM"], "selectors": {"[data-bw-vu]": 3, "[data-bw-share]": 1, "[data-bw-mic]": 1, "[data-bw-listen]": 1, "[data-bw-proc]": 3, "[data-bw-level]": 1}}
+  ],
+  "rust": {"crates": ["wbs-browser"]},
+  "api": [
+    {"path": "/api/ingest", "keys": ["ingests"]},
+    {"path": "/api/ingest/browser-tab", "keys": ["flow", "receiving", "depth_ms", "underruns", "dropped"]},
+    {"path": "/api/ingest/browser-mic", "keys": ["flow", "receiving", "depth_ms", "underruns", "dropped"]},
+    {"path": "/api/egress", "keys": ["chunk_ms", "listeners"]}
+  ]
+}
