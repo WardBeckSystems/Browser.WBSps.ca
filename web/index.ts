@@ -127,6 +127,8 @@ export class BrowserView {
         this.knob();
       }
     });
+    // A double-click (or CTRL + click, src/modules/ctrl-reset.ts) sets the HEADPHONE LEVEL back to unity (0 dB).
+    this.el.addEventListener('dblclick', (e) => { if ((e.target as HTMLElement).closest('[data-bw-level]')) mon.setLevel(0); });
     this.el.addEventListener('wheel', (e) => {
       if (!(e.target as HTMLElement).closest('[data-bw-level]')) return;
       e.preventDefault();
