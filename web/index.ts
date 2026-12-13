@@ -30,7 +30,7 @@
 
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { shownEvery, shownFrames } from '../../src/modules/visible-loop';
-import { dotName, twoLines } from '../../src/views/xtm/lib/dot-name';
+import { dotName } from '../../src/views/xtm/lib/dot-name';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
 import { squareVuSvg, moveDial } from '../../src/modules/square-vu';
 import { elmaKnobSvg, installKnobDefs } from '../../src/modules/insert-rack';
@@ -40,6 +40,7 @@ import { sharedTabUplink, type BrowserTabInfo } from '../../src/modules/tab-upli
 import { browserTap, DAEMON, type IngestStatus } from './browser';
 import { browserMic, type Proc } from './mic';
 import { headphoneMonitor as mon, LEVEL_MIN, LEVEL_MAX } from './monitor';
+import { shortFlowName, screenLines } from './screen-name';
 
 /**
  * The part of the audio engine of the page (src/audio/audio-engine.ts) that this rack uses.
@@ -58,9 +59,9 @@ const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 /** The width of each dot-matrix screen, in characters. Why: all screens on the modules have the same width. */
 const COLS = 8;
-/** Gives a name on two rows of a dot-matrix screen. Why: titles and device names are long. */
+/** Gives a name on two rows of a dot-matrix screen, in whole words (screenLines). Why: titles and device names are long. */
 const two = (text: string, colour: 'yellow' | 'green' | 'red'): string =>
-  `<span class="bw-two">${twoLines(text, COLS).map((t) => dotName(t || ' ', COLS, '', colour)).join('')}</span>`;
+  `<span class="bw-two">${screenLines(text, COLS).map((t) => dotName(t || ' ', COLS, '', colour)).join('')}</span>`;
 /** The offset from dBFS to VU: −18 dBFS shows 0 VU (EBU alignment). Why: the three VUs use the same alignment. */
 const VU_AT = 18;
 /** The three processing keys: the key, its label and its description. Why: the keys and the API hover use the same list. */
@@ -208,7 +209,8 @@ export class BrowserView {
   private hpHtml(): string {
     const s = mon.s;
     const flow = racks.flows.find((f) => f.id === s.flow);
-    const src = (flow?.label || mon.hello?.label || s.flow || 'NONE').toUpperCase();
+    const label = flow?.label || mon.hello?.label || s.flow || 'NONE';
+    const src = shortFlowName(label).toUpperCase(); // The full label is in the tooltip.
     const out = !mon.canPickOutput ? 'DEFAULT' : s.sink ? mon.outputs.find((o) => o.id === s.sink)?.label ?? 'PICKED OUT' : 'DEFAULT';
     const playing = mon.on && mon.linked && !!mon.hello?.found;
     const state = !mon.on ? { lamp: '', text: 'OFF', colour: 'red' as const, title: 'LISTEN plays the source here' }
@@ -218,7 +220,7 @@ export class BrowserView {
           title: `${s.flow}: ${mon.hello.channels} ch at ${(mon.hello.rate ?? 0) / 1000} kHz; buffer ${mon.buf.ms} ms, ran dry ${mon.buf.under}×, ${mon.buf.drop} frames dropped` };
     return `<div class="bw-col" data-bw-col="hp">
       <div class="wbs-mod-grp" data-title="HEADPHONE">
-        <span class="bw-screen" data-bw-src role="button" tabindex="0" title="${esc(`${s.flow}: click to pick the flow to hear`)}">${two(src, playing ? 'green' : 'red')}</span>
+        <span class="bw-screen" data-bw-src role="button" tabindex="0" title="${esc(`${label} (${s.flow}): click to pick the flow to hear`)}">${two(src, playing ? 'green' : 'red')}</span>
       </div>
       <div class="wbs-mod-grp" data-title="OUTPUT">
         <span class="bw-screen${mon.canPickOutput ? '' : ' bw-fixed'}" data-bw-out role="button" tabindex="0" title="${esc(mon.canPickOutput ? `${out}: click to pick this computer's output` : 'This browser plays on its default output only')}">${dotName(out, COLS, '', 'red')}</span>

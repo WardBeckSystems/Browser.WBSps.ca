@@ -14,6 +14,7 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 |---|---|
 | Links | The links in the documents |
 | `cargo test -p wbs-browser` | The two ingests, their flows and widths; an unknown name is refused. The decode of whole frames (stereo and mono): a value that is not a number becomes silence, max. 1 s. The queue: silence until 40 ms is in, the order, an empty queue that waits for 40 ms again, the cut to the live edge after 200 ms, the held peak. The egress: flow ids, stereo from mono and wider flows, the live edge (start, in time, too far behind, a flow made again), a missing flow told one time, the listeners counted and removed. The routes and the devices of the plugin. |
+| `node --test Browser.WBSps.ca/test/screen-name.test.mjs` | The two-row screens: a flow shows its short name (MASTER BUS, not WARD-BECK MASTER BUS (FLOAT32 5.1)), and the words stay whole (never "WARD-BEC / K MASTER", XTM.WBSps.ca#83) |
 | The XTM, headless, on INPUTS ▸ BROWSER | 2 modules (WBR and WBM), 3 VUs, SHARE, MIC ON, LISTEN, the 3 processing keys, LEVEL |
 | `GET /api/ingest`, `/api/ingest/browser-tab`, `/api/ingest/browser-mic`, `/api/egress` (only when the Tap answers) | The keys in `module-test.json` |
 
