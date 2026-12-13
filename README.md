@@ -35,20 +35,25 @@ Flows like any other: every flow picker (the console's channels, PLACEMENT, the 
 
 Ingest: the chunks wait in a queue a writer on the TAI clock empties, so the flow's head is always at the clock; it plays from 40 ms queued, writes silence when dry, and cuts back to 40 ms past 200 ms. Egress: the reader starts 40 ms behind the flow's head and skips back to it when more than 200 ms behind; the page's jitter buffer plays from 80 ms and cuts back past 300 ms.
 
-## Layout
+## Files
 
-| Path | What |
+| File | Job |
 |---|---|
-| `web/index.ts` | `BrowserView`: WBR and WBM |
-| `web/browser.ts` | the Tap's word on the ingests and listeners |
-| `web/mic.ts` | the microphone and its uplink |
-| `web/monitor.ts` | the headphone monitor: the socket, the jitter buffer, LEVEL, MUTE, the output |
-| `web/browser.css` | their faces, in the theme's tokens |
-| `rust/src/ingest.rs` | the named ingests (until 2026-12-12 the tab's alone, in the Tap's apps/router) |
-| `rust/src/egress.rs` | the headphone monitor's feed |
-| `rust/src/plugin.rs` | the routes, devices and signal path |
+| `web/index.ts` | The face: `BrowserView` draws WBR and WBM and sends the clicks |
+| `web/browser.ts` | The poll of the Tap: the state of the ingests and the listeners |
+| `web/mic.ts` | The microphone and its uplink |
+| `web/monitor.ts` | The headphone monitor: the socket, the jitter buffer, LEVEL, MUTE, the output |
+| `web/browser.css` | The styles of the faces, in the tokens of the theme |
+| `rust/src/lib.rs` | The crate root: the user request and the list of files |
+| `rust/src/ingest.rs` | The named ingests: the queue and the writer of each flow (until 2026-12-12, only the tab had an ingest, in the Tap's apps/router) |
+| `rust/src/egress.rs` | The feed of the headphone monitor: a flow back to the page |
+| `rust/src/plugin.rs` | The plugin for the Tap host: the routes, the devices and the signal path |
+| `rust/build.rs` | Writes the endpoint catalogue of the plugin |
+| `test/module-test.json` | The checks for `tools/module-test.mjs` (see [TEST.md](TEST.md)) |
 
-The page's uplink is the XTM's `WebRouter/src/tab-uplink.ts`; the egress WebSocket is the Tap host's (`host/src/http.rs`, `Plugin::egress`).
+The faces import the page uplink through the XTM shell (`src/modules/tab-uplink.ts`, which re-exports
+`WebRouter/src/tab-uplink.ts`), not from WebRouter. The egress WebSocket is in the Tap host (`host/src/http.rs`,
+`Plugin::egress`).
 
 ## Test
 

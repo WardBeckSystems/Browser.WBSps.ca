@@ -1,26 +1,31 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The BROWSER rack, first in INPUTS (XTM #83; user, 2026-12-12: "the very first module on the inputs should be a web
- * browser reciever" · "and then another called web browser microphone and heahone monitor inputs"). This browser's
- * own audio in and out of the Tap, with nothing installed but the page.
+ * The BROWSER rack, the first rack in INPUTS: the audio of this browser in and out of the Tap, with no install other
+ * than the page.
+ *
+ * Why: the user asked for it (XTM #83; user, 2026-12-12: "the very first module on the inputs should be a web browser
+ * reciever" · "and then another called web browser microphone and heahone monitor inputs"). This file draws the two
+ * modules and sends the clicks. browser.ts, mic.ts and monitor.ts hold the state.
  *
  * WBR  WEB BROWSER RECEIVER (one wide)
- *   SHARED     what is shared: the tab or window's title on yellow (a name), its origin under it, green while live
- *   the VU     the shared tab's level as the page sends it
- *   SHARE      picks a tab (the browser's own picker); lit, it reads STOP and stops the share. One share for the page:
- *              the router's CH 2 is the same tab and the same uplink (WebRouter tab-uplink.ts sharedTabUplink)
- *   TAP        the Tap's ingest of it (/api/ingest/browser-tab): lamp green while it receives, the queue in ms,
- *              U = times run dry, D = frames dropped at the live edge
+ *   SHARED     What is shared: the title of the tab or window on yellow (a name), its origin below it, green while live.
+ *   the VU     The level of the shared tab, as the page sends it.
+ *   SHARE      Picks a tab (the picker of the browser). When lit, it shows STOP and stops the share. The page has one
+ *              share: the CH 2 of the router is the same tab on the same uplink (sharedTabUplink, through the shell
+ *              src/modules/tab-uplink.ts).
+ *   TAP        The ingest of the Tap (/api/ingest/browser-tab). The lamp is green while the Tap receives. Then the
+ *              queue in ms, U = the times the queue was empty, D = the frames dropped at the live edge.
  *
  * WBM  WEB BROWSER MICROPHONE + HEADPHONE MONITOR (two wide)
- *   MIC        the input (the browser's list; named once a microphone has been allowed), ECHO / NOISE / AGC (all
- *              out: the microphone as it is), its VU, MIC ON (the permission prompt opens then, and only then; nothing
- *              is sent before), the Tap's ingest of it (/api/ingest/browser-mic → wbs-flow-browser-mic)
- *   HEADPHONE  SOURCE: any flow of the Tap (default the master); OUTPUT: this computer's output (where the browser can
- *              pick one); its VU (what is heard), LEVEL, LISTEN (opens /api/egress/<flow>), MUTE
+ *   MIC        The input (the list of the browser; the names show after the user allows a microphone).
+ *              ECHO / NOISE / AGC (all out: the microphone as it is). Its VU. MIC ON (the permission prompt opens
+ *              then, and only then; nothing is sent before). The ingest of the Tap (/api/ingest/browser-mic →
+ *              wbs-flow-browser-mic).
+ *   HEADPHONE  SOURCE: any flow of the Tap (the default is the master). OUTPUT: the output of this computer (when the
+ *              browser can pick one). Its VU (what is heard), LEVEL, LISTEN (opens /api/egress/<flow>), MUTE.
  *
- * The two flows are flows like any other: every red flow picker (the console's channels, PLACEMENT, the insert racks,
- * NDI, the meters' sources) lists them (/api/racks/flows).
+ * The two flows are the same as all other flows. Each red flow picker (the channels of the console, PLACEMENT, the
+ * insert racks, NDI, the sources of the meters) lists them (/api/racks/flows).
  */
 
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
@@ -31,13 +36,16 @@ import { squareVuSvg, moveDial } from '../../src/modules/square-vu';
 import { elmaKnobSvg, installKnobDefs } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
 import { layoutFootTitles } from '../../src/modules/foot-title';
-import { sharedTabUplink } from '../../WebRouter/src/tab-uplink';
-import type { BrowserTabInfo } from '../../WebRouter/src';
+import { sharedTabUplink, type BrowserTabInfo } from '../../src/modules/tab-uplink';
 import { browserTap, DAEMON, type IngestStatus } from './browser';
 import { browserMic, type Proc } from './mic';
 import { headphoneMonitor as mon, LEVEL_MIN, LEVEL_MAX } from './monitor';
 
-/** The page's audio engine, as far as this rack drives it (src/audio/audio-engine.ts). */
+/**
+ * The part of the audio engine of the page (src/audio/audio-engine.ts) that this rack uses.
+ *
+ * Why: the engine owns the shared tab. The rack only starts and stops the share and reads it.
+ */
 export interface BrowserAudio {
   tabStream?(): MediaStream | null;
   tabInfo?: BrowserTabInfo | null;
@@ -45,20 +53,28 @@ export interface BrowserAudio {
   stopTabShare?(): void;
 }
 
+/** Escapes text for HTML. Why: tab titles and device names go into innerHTML. */
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+/** The width of each dot-matrix screen, in characters. Why: all screens on the modules have the same width. */
 const COLS = 8;
-/** a name on two rows of the screen */
+/** Gives a name on two rows of a dot-matrix screen. Why: titles and device names are long. */
 const two = (text: string, colour: 'yellow' | 'green' | 'red'): string =>
   `<span class="bw-two">${twoLines(text, COLS).map((t) => dotName(t || ' ', COLS, '', colour)).join('')}</span>`;
-/** dBFS on the VU: −18 dBFS reads 0 VU (EBU alignment) */
+/** The offset from dBFS to VU: −18 dBFS shows 0 VU (EBU alignment). Why: the three VUs use the same alignment. */
 const VU_AT = 18;
+/** The three processing keys: the key, its label and its description. Why: the keys and the API hover use the same list. */
 const PROCS: [Proc, string, string][] = [
   ['echo', 'ECHO', 'echo cancelling'], ['ns', 'NOISE', 'noise suppression'], ['agc', 'AGC', 'automatic gain'],
 ];
+/** The flow id of the master. Why: SOURCE always offers the master, also when the Tap does not list it. */
 const MASTER = 'wbs-flow-master-stereo';
 
-/** The Tap's word on an ingest, as lamps and a few characters. */
+/**
+ * Gives the TAP line of an ingest: the lamp, a short text, its colour and a tooltip.
+ *
+ * Why: the WBR and the MIC section show the state of their ingests in the same way.
+ */
 function tapLine(s: IngestStatus | undefined, sent: boolean): { lamp: string; text: string; colour: 'green' | 'red'; title: string } {
   if (!browserTap.online) return { lamp: '', text: 'NO TAP', colour: 'red', title: 'The Ward-Beck Audio Tap does not answer: nothing is sent' };
   if (!s) return { lamp: ' bad', text: 'OLD TAP', colour: 'red', title: 'This Tap has no such ingest: update it' };
@@ -67,26 +83,38 @@ function tapLine(s: IngestStatus | undefined, sent: boolean): { lamp: string; te
   return { lamp: ' lit', text: `${s.depth_ms}MS U${Math.min(99, s.underruns)} D${s.dropped > 999 ? 'K' : s.dropped}`, colour: 'green', title };
 }
 
+/** Gives the angle of the LEVEL knob for `db`, −135° … +135°. Why: the knob shows the level. */
 const knobAngle = (db: number) => -135 + (270 * (db - LEVEL_MIN)) / (LEVEL_MAX - LEVEL_MIN);
+/** Gives the LEVEL text: OFF at LEVEL_MIN, else the signed dB. Why: the screen below the knob shows it. */
 const levelText = (db: number) => (db <= LEVEL_MIN ? 'OFF' : `${db > 0 ? '+' : ''}${db} DB`);
 
+/**
+ * The view of the BROWSER rack: the WBR and WBM modules.
+ *
+ * Why: the XTM makes one BrowserView for the INPUTS ▸ BROWSER rack (src/app.ts) and gives it the audio engine.
+ */
 export class BrowserView {
   private shape = '';
-  /** the LEVEL knob held: nothing is drawn again under the pointer */
+  /** True while the LEVEL knob is held. Then the rack is not drawn again under the pointer. */
   private holding = false;
   constructor(private el: HTMLElement, private audio: BrowserAudio | null) {}
 
+  /**
+   * Starts the polls, the listeners and the input events, and draws the rack.
+   *
+   * Why: the XTM calls it one time after it makes the view.
+   */
   build(): this {
     installKnobDefs();
     browserTap.watch(this.el);
-    racks.watch(this.el); // the flows for SOURCE
+    racks.watch(this.el); // The flows for SOURCE.
     const again = () => this.render();
     browserTap.onChange(again);
     browserMic.onChange(again);
     mon.onChange(again);
     racks.onChange(again);
-    // the shared tab is the engine's: looked at twice a second while the rack shows (a share stopped in the browser's
-    // own bar, or made from the router's CH 2)
+    // The engine owns the shared tab. The view looks at it two times each second while the rack shows, because the
+    // share can stop in the bar of the browser, or start from the CH 2 of the router.
     shownEvery(this.el, 500, () => this.render());
     shownFrames(this.el, () => this.paint());
     this.el.addEventListener('click', (e) => this.click(e));
@@ -127,17 +155,19 @@ export class BrowserView {
     return this;
   }
 
+  /** Gives the shared stream and its info, or nulls. Why: the WBR, SHARE and the API hover read it. */
   private get tab(): { stream: MediaStream | null; info: BrowserTabInfo | null } {
     const stream = this.audio?.tabStream?.() ?? null;
     return { stream, info: stream ? this.audio?.tabInfo ?? null : null };
   }
 
+  /** Gives the HTML of the WBR module. Why: `render` draws the rack from the state. */
   private rxHtml(): string {
     const { stream, info } = this.tab, shared = !!stream;
     const up = sharedTabUplink(() => DAEMON);
     const tap = tapLine(browserTap.ingests['browser-tab'], up.sending);
     const title = info?.title || (shared ? 'SHARED TAB' : 'NOT SHARED');
-    // unshared, the name says so alone (never the same thing twice)
+    // When nothing is shared, the name tells it, and the second row is empty (never the same information two times).
     const where = !shared ? ' ' : info?.origin || (info?.surface === 'window' ? 'WINDOW' : info?.surface === 'monitor' ? 'SCREEN' : 'TAB');
     const tip = shared ? `${info?.title ?? ''}${info?.origin ? ` · ${info.origin}` : ''}${info?.sampleRate ? ` · ${info.sampleRate / 1000} kHz` : ''}` : 'Nothing shared: SHARE picks a tab or window';
     return `<section class="wbs-mod bw-mod bw-rx" data-bw="rx" aria-label="WBR Web Browser Receiver" title="WBR: the browser's own audio (a shared tab or window) into the Tap as wbs-flow-browser-tab">
@@ -152,6 +182,7 @@ export class BrowserView {
     </section>`;
   }
 
+  /** Gives the HTML of the MIC section of the WBM. Why: `render` draws the rack from the state. */
   private micHtml(): string {
     const m = browserMic, s = m.s;
     const dev = s.device ? m.devices.find((d) => d.id === s.device)?.label ?? 'PICKED MIC' : 'DEFAULT';
@@ -171,6 +202,7 @@ export class BrowserView {
     </div>`;
   }
 
+  /** Gives the HTML of the HEADPHONE section of the WBM. Why: `render` draws the rack from the state. */
   private hpHtml(): string {
     const s = mon.s;
     const flow = racks.flows.find((f) => f.id === s.flow);
@@ -202,9 +234,15 @@ export class BrowserView {
     </div>`;
   }
 
+  /**
+   * Draws the rack again when its HTML changed.
+   *
+   * Why: each change of state calls it. It does nothing while the knob is held or a dot menu or keyboard is open,
+   * so that the user does not lose the control.
+   */
   private render(): void {
     if (this.holding || document.querySelector('.dm-menu, .dm-kbd')) return;
-    // the LEVEL is not part of the shape (turning it moves the knob alone, knob())
+    // LEVEL is not part of the shape. A turn moves only the knob (knob()).
     const html = `<div class="wbs-bay bw-bay">${this.rxHtml()}
       <section class="wbs-mod bw-mod bw-mh" data-bw="mh" data-rack-units="2" style="--rack-units:2" aria-label="WBM Web Browser Microphone and Headphone Monitor" title="WBM: this browser's microphone into the Tap (wbs-flow-browser-mic), and any flow of the Tap on this computer's headphones">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>WBM</span></div>
@@ -218,7 +256,7 @@ export class BrowserView {
     layoutFootTitles(this.el);
   }
 
-  /** the knob and its value, without drawing the rack again */
+  /** Moves the knob and its value, without a draw of the rack. Why: a turn must not stop the drag. */
   private knob(): void {
     const k = this.el.querySelector<HTMLElement>('[data-bw-level]');
     if (k) { k.style.setProperty('--rot', `${knobAngle(mon.s.level).toFixed(1)}deg`); k.setAttribute('aria-valuenow', String(mon.s.level)); }
@@ -226,7 +264,7 @@ export class BrowserView {
     if (v) v.innerHTML = dotName(levelText(mon.s.level), 6, '', 'red');
   }
 
-  /** the three needles, each frame while the rack shows */
+  /** Moves the three needles, at each frame while the rack shows. Why: the VUs show the levels live. */
   private paint(): void {
     const up = sharedTabUplink(() => DAEMON);
     const db: Record<string, number> = {
@@ -240,6 +278,7 @@ export class BrowserView {
     });
   }
 
+  /** Does the action of a click or a key push on a control. Why: one listener on the rack serves all controls. */
   private click(e: Event): void {
     const t = e.target as HTMLElement;
     if (t.closest('[data-bw-share]')) { this.share(); return; }
@@ -282,7 +321,11 @@ export class BrowserView {
     }
   }
 
-  /** SHARE: the browser's picker (a click, so it may open); lit, STOP ends the share. The router's CH 2 is the same tab. */
+  /**
+   * SHARE: opens the picker of the browser. When lit, STOP ends the share.
+   *
+   * Why: the browser opens its picker only from a click. The CH 2 of the router is the same tab.
+   */
   private share(): void {
     const a = this.audio;
     if (!a) return;
@@ -295,13 +338,14 @@ export class BrowserView {
       return;
     }
     void Promise.resolve(a.connectSystemAudio('browser', true)).then(() => {
-      // sent at once when the Tap is there (the router's tick would send it within 1.5 s anyway)
+      // Send at once when the Tap is there. Without this, the tick of the router sends it within 1.5 s.
       if (browserTap.online) up.sync(a.tabStream?.() ?? null);
       this.shape = '';
       this.render();
     });
   }
 
+  /** Gives the API target of a control, for the API hover. Why: the hover shows the path and the value of each control. */
   private apiOf(el: Element): ApiTarget | null {
     if (!this.el.contains(el)) return null;
     const h = (el as HTMLElement).closest<HTMLElement>('[data-bw-share], [data-bw-mic], [data-bw-proc], [data-bw-listen], [data-bw-mute], [data-bw-src], [data-bw-level]');

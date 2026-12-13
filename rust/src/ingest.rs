@@ -1,24 +1,33 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The page's audio into the Tap, by name (user, 2026-12-09: "i cant seem to route the browser to the other modules";
-//! 2026-12-12: "the very first module on the inputs should be a web browser reciever" · "and then another called web
-//! browser microphone and heahone monitor inputs"). Until 2026-12-12 the tab alone, in apps/router (ingest.rs).
+//! The named ingests: audio of the page into the Tap. Each ingest is one MXL flow.
 //!
-//! Each ingest is audio only the browser has, sent by the page in ~40 ms chunks on one WebSocket (GET upgraded,
-//! host/src/http.rs) or as POSTs, and made an MXL flow like any other:
+//! Why: the user cannot route the browser audio to the other modules without a flow (user, 2026-12-09: "i cant
+//! seem to route the browser to the other modules"; 2026-12-12: "the very first module on the inputs should be a
+//! web browser reciever" · "and then another called web browser microphone and heahone monitor inputs"). Until
+//! 2026-12-12, only the tab had an ingest, in apps/router (ingest.rs).
+//!
+//! Why a separate file: the ingest is one job, apart from the egress (egress.rs). plugin.rs calls `post`, `status`,
+//! `all`, `spec` and `spec_of_flow`.
+//!
+//! Only the browser has this audio. The page sends it in chunks of approx. 40 ms, on one WebSocket (a GET that the
+//! host upgrades, host/src/http.rs) or with POSTs:
 //!
 //!   browser-tab   wbs-flow-browser-tab   BROWSER TAB   2 ch   the shared tab or window (getDisplayMedia)
-//!   browser-mic   wbs-flow-browser-mic   BROWSER MIC   1 ch   this browser's microphone (getUserMedia)
+//!   browser-mic   wbs-flow-browser-mic   BROWSER MIC   1 ch   the microphone of this browser (getUserMedia)
 //!
 //! POST /api/ingest/<name>   body: raw little-endian Float32, interleaved, 48 kHz (whole frames, ≤ 1 s); 204 at once
 //! GET  /api/ingest/<name>   {name, flow, label, channels, rate, receiving, depth_ms, frames_in, underruns, dropped, writing}
-//! GET  /api/ingest          {ingests: [the same, each]}
+//! GET  /api/ingest          {ingests: [the same, for each ingest]}
 //!
-//! The page's clock is not the TAP's: the chunks wait in a small queue and a writer on the TAI clock takes them out,
-//! so the flow's head is always at the clock (the router's outputs run as far as their slowest input has written,
-//! and a head that stood still would hold them back). Playback starts once ~40 ms is queued; the queue running dry
-//! (a gap, the share stopped) writes silence and starts over from the next chunk; more than ~200 ms queued drops the
-//! oldest back to ~40 ms (the live edge). A flow, once made (with its first chunk), is written for as long as the TAP
-//! runs: silence when nothing is sent, never stopped, so a router output that takes it never waits on it.
+//! The clock of the page is not the clock of the Tap. Thus the chunks wait in a small queue, and a writer on the
+//! TAI clock takes them out. The head of the flow is always at the clock. This is necessary because a router output
+//! runs only as far as its slowest input has written. A head that stops would stop the output.
+//! - Playback starts when approx. 40 ms is in the queue.
+//! - When the queue is empty (a gap, or the share stopped), the writer writes silence. It starts again at the next
+//!   chunk.
+//! - When more than approx. 200 ms is in the queue, the oldest audio goes, back to approx. 40 ms (the live edge).
+//! - The first chunk makes the flow. The writer then writes it for as long as the Tap runs (silence when the page
+//!   sends nothing). Thus a router output that takes the flow never waits for it.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -28,28 +37,32 @@ use serde_json::{json, Value};
 use wbs_mxl::{engine, MxlFlow};
 use wbs_rackio::{lock, MAX_BLOCK, RING_S};
 
+/// The sample rate of each ingest, in Hz. Why: the page resamples to 48 kHz, and the flows use this rate.
 pub const RATE: u32 = 48000;
-/// Queued before playing (and what an overfull queue is cut back to): 40 ms.
+/// The frames in the queue before playback starts, and the depth after a cut: 40 ms.
+/// Why: this margin absorbs the jitter of the page and the network.
 const TARGET: usize = 1920;
-/// Most queued: 200 ms; more, the oldest goes.
+/// The maximum frames in the queue: 200 ms. More than this, and the oldest audio goes.
+/// Why: the delay from the page to the flow must stay short.
 const MAX_DEPTH: usize = 9600;
-/// The writer's tick.
+/// The period of the writer. Why: the writer must follow the TAI clock closely.
 const TICK: Duration = Duration::from_millis(2);
-/// No chunk for this long: not receiving (the status says so; the writer writes silence anyway).
+/// After this time with no chunk, the status shows "not receiving". The writer writes silence anyway.
+/// Why: the face shows a green lamp only while the page sends.
 const IDLE: Duration = Duration::from_secs(2);
 
-/// One named ingest.
+/// One named ingest. Why: the plugin, the devices list and the signal path read the same table.
 pub struct Spec {
-    /// its name in the path: /api/ingest/<name>
+    /// The name in the path: /api/ingest/<name>.
     pub name: &'static str,
     pub flow: &'static str,
     pub label: &'static str,
     pub channels: usize,
-    /// what it is, for the signal path (wbs_plugin::path)
+    /// What the ingest is, for the signal path (wbs_plugin::path).
     pub what: &'static str,
 }
 
-/// Every ingest, in the order the BROWSER rack shows them.
+/// Each ingest, in the order of the BROWSER rack. Why: the devices list keeps this order.
 pub const INGESTS: [Spec; 2] = [
     Spec { name: "browser-tab", flow: "wbs-flow-browser-tab", label: "BROWSER TAB", channels: 2,
            what: "the XTM page's shared tab or window (getDisplayMedia), sent by the page" },
@@ -57,17 +70,20 @@ pub const INGESTS: [Spec; 2] = [
            what: "the XTM page's microphone (getUserMedia, sent only while MIC ON is pressed)" },
 ];
 
-/// The ingest named `name`.
+/// Gives the index and the spec of the ingest named `name`. Why: each route finds its ingest by name.
 pub fn spec(name: &str) -> Option<(usize, &'static Spec)> {
     INGESTS.iter().enumerate().find(|(_, s)| s.name == name)
 }
 
-/// The ingest writing `flow`.
+/// Gives the ingest that writes `flow`. Why: the signal path (plugin.rs `hop`) starts from a flow id.
 pub fn spec_of_flow(flow: &str) -> Option<&'static Spec> {
     INGESTS.iter().find(|s| s.flow == flow)
 }
 
-/// A chunk: raw little-endian Float32, whole interleaved frames of `channels`; not a number is silence.
+/// Decodes one chunk: raw little-endian Float32, whole interleaved frames of `channels`, max. 1 s.
+///
+/// Why: the page sends raw bytes. A value that is not a number becomes silence, so that it cannot damage the flow.
+/// An error tells the page what is wrong.
 pub fn decode(body: &[u8], channels: usize) -> Result<Vec<f32>, String> {
     let max = RATE as usize * channels * 4;
     if body.is_empty() || !body.len().is_multiple_of(channels * 4) {
@@ -83,7 +99,9 @@ pub fn decode(body: &[u8], channels: usize) -> Result<Vec<f32>, String> {
         .collect())
 }
 
-/// The queue between the page's chunks and the clock (interleaved).
+/// The queue between the chunks of the page and the clock (interleaved samples).
+///
+/// Why: the page sends at its own clock. The queue lets the writer take audio at the Tap clock.
 pub struct Queue {
     ch: usize,
     q: VecDeque<f32>,
@@ -92,20 +110,24 @@ pub struct Queue {
     frames_in: u64,
     underruns: u64,
     dropped: u64,
-    /// the newest chunk's peak per channel, held and falling (the face's meter reads the Tap's word)
+    /// The peak of each channel, held and falling. The meter on the face shows the value of the Tap.
     peak: Vec<f32>,
 }
 
 impl Queue {
+    /// Makes an empty queue for `ch` channels. Why: each ingest has one queue.
     pub fn new(ch: usize) -> Queue {
         Queue { ch, q: VecDeque::new(), primed: false, last: None, frames_in: 0, underruns: 0, dropped: 0, peak: vec![0.0; ch] }
     }
 
+    /// Gives the frames in the queue. Why: the limits and the status count in frames.
     fn depth(&self) -> usize {
         self.q.len() / self.ch
     }
 
-    /// A chunk in (interleaved); an overfull queue goes back to the live edge.
+    /// Adds one chunk (interleaved). When the queue is too full, it goes back to the live edge.
+    ///
+    /// Why: `post` puts each chunk of the page here. The cut keeps the delay short.
     pub fn push(&mut self, s: &[f32]) {
         for (i, v) in s.iter().enumerate() {
             let c = i % self.ch;
@@ -121,10 +143,13 @@ impl Queue {
         }
     }
 
-    /// `n` frames out, planar: silence until ~40 ms is queued; run dry, the rest is silence and it primes again.
+    /// Takes `n` frames out, planar.
+    ///
+    /// Why: the writer needs audio for each tick. Until approx. 40 ms is in the queue, it gives silence. When the
+    /// queue becomes empty, the remaining frames are silence and the queue waits for 40 ms again.
     pub fn take(&mut self, n: usize) -> Vec<Vec<f64>> {
         let mut out = vec![vec![0.0f64; n]; self.ch];
-        // the held peak falls ~20 dB a second whatever comes
+        // The held peak falls approx. 20 dB each second, also when no audio comes.
         let fall = 0.1f32.powf(n as f32 / RATE as f32);
         self.peak.iter_mut().for_each(|p| *p *= fall);
         if !self.primed {
@@ -147,17 +172,21 @@ impl Queue {
     }
 }
 
+/// The queue and the writer state of one ingest. Why: each ingest has its own queue and its own writer thread.
 struct Slot {
     q: Mutex<Queue>,
     started: OnceLock<()>,
 }
 
+/// Gives the slots, one for each ingest in `INGESTS`. Why: the routes and the writers share them.
 fn slots() -> &'static [Slot] {
     static S: OnceLock<Vec<Slot>> = OnceLock::new();
     S.get_or_init(|| INGESTS.iter().map(|s| Slot { q: Mutex::new(Queue::new(s.channels)), started: OnceLock::new() }).collect())
 }
 
-/// POST /api/ingest/<name>: queue the chunk (the writer starts with the first).
+/// POST /api/ingest/<name>: puts the chunk into the queue. The first chunk starts the writer.
+///
+/// Why: each chunk from the page (POST or WebSocket message) comes here.
 pub fn post(name: &str, body: &[u8]) -> Result<(), String> {
     let (i, sp) = spec(name).ok_or_else(|| format!("no ingest {name:?}"))?;
     let s = decode(body, sp.channels)?;
@@ -166,7 +195,9 @@ pub fn post(name: &str, body: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// GET /api/ingest/<name>
+/// GET /api/ingest/<name>: the state of one ingest, or `None` for an unknown name.
+///
+/// Why: the TAP screen on the face shows the lamp, the queue, U and D from this reply.
 pub fn status(name: &str) -> Option<Value> {
     let (i, sp) = spec(name)?;
     let slot = &slots()[i];
@@ -178,12 +209,14 @@ pub fn status(name: &str) -> Option<Value> {
                 "underruns": q.underruns, "dropped": q.dropped, "dbfs": dbfs, "writing": slot.started.get().is_some()}))
 }
 
-/// GET /api/ingest
+/// GET /api/ingest: the state of each ingest. Why: the face reads all ingests in one call.
 pub fn all() -> Value {
     json!({"ingests": INGESTS.iter().filter_map(|s| status(s.name)).collect::<Vec<_>>()})
 }
 
-/// The flow and its writer, made once (with the first chunk).
+/// Starts the writer thread of ingest `i` one time (with the first chunk).
+///
+/// Why: the flow must not exist before the page sends. After that, it must not stop.
 fn start(i: usize) {
     if slots()[i].started.set(()).is_err() {
         return;
@@ -191,6 +224,9 @@ fn start(i: usize) {
     std::thread::Builder::new().name(format!("ingest-{}", INGESTS[i].name)).spawn(move || writer(i)).ok();
 }
 
+/// Makes the flow of ingest `i` and writes it on the TAI clock, for as long as the Tap runs.
+///
+/// Why: the head of the flow must always be at the clock, so that the router outputs do not wait.
 fn writer(i: usize) {
     let sp = &INGESTS[i];
     let e = engine();
@@ -201,7 +237,7 @@ fn writer(i: usize) {
     loop {
         let now = ((wbs_common::current_tai_ns() as u128 * RATE as u128) / 1_000_000_000u128) as u64;
         if next == 0 || next > now || now - next > MAX_BLOCK as u64 {
-            next = now; // a start, or a stall: from the live edge
+            next = now; // A start or a stall: write from the live edge.
         } else if now > next {
             let n = (now - next) as usize;
             let planar = lock(&slots()[i].q).take(n);
@@ -212,10 +248,12 @@ fn writer(i: usize) {
     }
 }
 
+/// Tests of the ingests: names, decode, queue and peak.
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Encodes samples as the page does. Why: the tests send the same bytes as the page.
     fn bytes(v: &[f32]) -> Vec<u8> {
         v.iter().flat_map(|x| x.to_le_bytes()).collect()
     }
@@ -251,7 +289,7 @@ mod tests {
         let out = q.take(4);
         assert_eq!(out[0], vec![0.0, 1.0, 2.0, 3.0], "left, de-interleaved, in order");
         assert_eq!(out[1], vec![0.0, -1.0, -2.0, -3.0]);
-        let rest = q.take(TARGET); // 4 short: the tail is silence and it primes again
+        let rest = q.take(TARGET); // 4 frames short: the tail is silence, and the queue waits for 40 ms again.
         assert_eq!(rest[0][TARGET - 5], (TARGET - 1) as f32 as f64);
         assert_eq!(rest[0][TARGET - 4], 0.0);
         assert_eq!(q.underruns, 1);
@@ -284,7 +322,7 @@ mod tests {
         let mut q = Queue::new(2);
         q.push(&[0.5, -0.8, 0.1, 0.2]);
         assert_eq!(q.peak, vec![0.5, 0.8]);
-        q.take(RATE as usize); // a second: 20 dB down
+        q.take(RATE as usize); // 1 s: 20 dB lower.
         assert!((q.peak[1] - 0.08).abs() < 1e-3);
     }
 }

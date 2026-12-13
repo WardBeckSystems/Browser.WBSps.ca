@@ -1,32 +1,50 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * HEADPHONE MONITOR (XTM #83; user, 2026-12-12: "web browser microphone and heahone monitor"): any flow of the Tap
- * played on this browser's own output, so an operator on a laptop listens with nothing installed but the page.
+ * HEADPHONE MONITOR: any flow of the Tap, played on the output of this browser.
  *
- * LISTEN opens one WebSocket, /api/egress/<flow> (this repo's rust/ egress.rs): a text hello {found, label, channels,
- * rate}, then 40 ms of stereo Float32 at a time. They go into an AudioWorklet's ring, a small jitter buffer: playing
- * starts once 80 ms is in; run dry, it waits for 80 ms again; more than 300 ms in, the oldest goes (the live edge).
- * The AudioContext runs at the flow's own rate, so nothing is resampled here. LEVEL and MUTE are a gain after it; the
- * output device is the context's (setSinkId, where the browser has it). A dropped socket is opened again every 2 s
- * while LISTEN is in. The picks are kept in this browser; LISTEN never is (nothing plays after a reload until pressed).
+ * Why: an operator on a laptop listens with no install other than the page (XTM #83; user, 2026-12-12: "web browser
+ * microphone and heahone monitor"). Why a separate file: the monitor is one job, apart from the drawing (index.ts)
+ * and the microphone (mic.ts). Used by index.ts.
+ *
+ * - LISTEN opens one WebSocket, /api/egress/<flow> (this repository's rust/ egress.rs). The Tap sends a text hello
+ *   {found, label, channels, rate}, then 40 ms of stereo Float32 in each message.
+ * - The audio goes into the ring of an AudioWorklet, a small jitter buffer. Playback starts when 80 ms is in. When the
+ *   ring is empty, it waits for 80 ms again. When more than 300 ms is in, the oldest audio goes (the live edge).
+ * - The AudioContext runs at the rate of the flow. Thus this file does not resample.
+ * - LEVEL and MUTE are a gain after the worklet. The output device is the device of the context (setSinkId, when the
+ *   browser has it).
+ * - When the socket closes while LISTEN is in, the monitor opens it again each 2 s.
+ * - This browser keeps the picks. It never keeps LISTEN: after a reload, nothing plays until the user pushes it.
  */
 
 import { DAEMON } from './browser';
 
+/** The localStorage key of the picks. Why: the picks stay in this browser after a reload. */
 const KEY = 'xtm.browser.monitor';
-/** played once this much is in, ms */
+/** The audio in the ring before playback starts, in ms. Why: it absorbs the jitter of the network. */
 const TARGET_MS = 80;
-/** more than this in: back to TARGET_MS */
+/** The maximum audio in the ring, in ms. More than this, and the ring goes back to TARGET_MS. Why: the delay stays short. */
 const MAX_MS = 300;
+/** The lowest LEVEL, in dB. At this level the gain is 0. Why: the LEVEL control of index.ts has this range. */
 export const LEVEL_MIN = -60;
+/** The highest LEVEL, in dB. Why: the LEVEL control of index.ts has this range. */
 export const LEVEL_MAX = 6;
 
+/** The picks that this browser keeps. Why: `load` and `save` use the same shape. */
 interface Saved { flow: string; sink: string; level: number; mute: boolean }
+/** Reads the picks, or the defaults (the master, −12 dB). Why: the picks come back after a reload. */
 const load = (): Saved => {
   const d: Saved = { flow: 'wbs-flow-master-stereo', sink: '', level: -12, mute: false };
   try { return { ...d, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return d; }
 };
 
+/**
+ * The source of the AudioWorklet: a stereo ring with a jitter buffer. It reports the depth, the underruns and the
+ * dropped frames each 50 blocks.
+ *
+ * Why: the audio must play on the audio thread, with no gaps from the main thread. A Blob URL loads it, so that the
+ * face needs no extra file.
+ */
 const WORKLET = `
 class WbsMonitor extends AudioWorkletProcessor {
   constructor(o) {
@@ -57,16 +75,23 @@ class WbsMonitor extends AudioWorkletProcessor {
 registerProcessor('wbs-monitor', WbsMonitor);
 `;
 
+/** An AudioContext that can have `setSinkId`. Why: not every browser has `setSinkId` on a context. */
 type SinkCtx = AudioContext & { setSinkId?: (id: string) => Promise<void> };
 
+/**
+ * The headphone monitor: the socket, the jitter buffer, LEVEL, MUTE and the output.
+ *
+ * Why: one monitor plays for the page. The face reads its state and calls `set`, `setFlow`, `setSink`, `setLevel`
+ * and `setMute`.
+ */
 class HeadphoneMonitor {
   s: Saved = load();
   on = false;
-  /** the Tap's hello: the flow found, its name, channels and rate */
+  /** The hello of the Tap: the flow is found, and its name, channels and rate. */
   hello: { found: boolean; label?: string; channels?: number; rate?: number } | null = null;
-  /** the jitter buffer: ms in it, times run dry, frames dropped (the worklet's word, twice a second) */
+  /** The jitter buffer: the ms in it, the times it was empty, the frames dropped (from the worklet, two times each second). */
   buf = { ms: 0, under: 0, drop: 0 };
-  /** the socket is open */
+  /** True while the socket is open. */
   linked = false;
   outputs: { id: string; label: string }[] = [];
   private ws: WebSocket | null = null;
@@ -79,20 +104,24 @@ class HeadphoneMonitor {
   private heldAt = 0;
   private listeners = new Set<() => void>();
 
-  /** setSinkId on an AudioContext: the output can be picked */
+  /** True when the AudioContext has setSinkId. Why: the face shows OUTPUT only when the browser can pick an output. */
   readonly canPickOutput = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
 
+  /** Calls `cb` at each change. Why: the face draws the HEADPHONE section again. */
   onChange(cb: () => void): () => void { this.listeners.add(cb); return () => this.listeners.delete(cb); }
+  /** Tells each listener of a change. Why: one place for each change of state. */
   private emit(): void { this.listeners.forEach((cb) => cb()); }
+  /** Keeps the picks in this browser. Why: the picks stay after a reload. */
   private save(): void { try { localStorage.setItem(KEY, JSON.stringify(this.s)); } catch { /* none */ } }
 
-  /** what is heard, dBFS after LEVEL and MUTE, held and falling ~20 dB a second */
+  /** Gives the level that is heard, in dBFS after LEVEL and MUTE, held and falling approx. 20 dB each second. Why: the VU of HEADPHONE shows it. */
   peakDb(): number {
     if (!this.on || this.s.mute) return -120;
     const p = this.held * Math.pow(0.1, (performance.now() - this.heldAt) / 1000) * Math.pow(10, this.s.level / 20);
     return p > 1e-6 ? 20 * Math.log10(p) : -120;
   }
 
+  /** Gets the outputs that the browser lists. Why: the OUTPUT pick shows them. */
   async listOutputs(): Promise<void> {
     try {
       const all = await navigator.mediaDevices.enumerateDevices();
@@ -101,6 +130,7 @@ class HeadphoneMonitor {
     } catch { this.outputs = []; }
   }
 
+  /** Picks the SOURCE flow and opens the socket again while LISTEN is in. Why: the SOURCE pick calls it. */
   setFlow(flow: string): void {
     if (flow === this.s.flow) return;
     this.s.flow = flow;
@@ -109,6 +139,7 @@ class HeadphoneMonitor {
     this.emit();
   }
 
+  /** Picks the output device. Why: the OUTPUT pick calls it. */
   setSink(id: string): void {
     this.s.sink = id;
     this.save();
@@ -116,21 +147,24 @@ class HeadphoneMonitor {
     this.emit();
   }
 
+  /** Sets LEVEL in dB, in the range LEVEL_MIN … LEVEL_MAX. Why: the LEVEL control calls it. */
   setLevel(db: number): void {
     this.s.level = Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.round(db)));
     this.save();
     this.applyGain();
   }
 
+  /** Sets MUTE. Why: the MUTE key calls it. */
   setMute(m: boolean): void { this.s.mute = m; this.save(); this.applyGain(); this.emit(); }
 
+  /** Sets the gain from LEVEL and MUTE, with a 15 ms ramp. Why: a step in the gain gives a click. */
   private applyGain(): void {
     if (!this.gain || !this.ctx) return;
     const g = this.s.mute || this.s.level <= LEVEL_MIN ? 0 : Math.pow(10, this.s.level / 20);
     this.gain.gain.setTargetAtTime(g, this.ctx.currentTime, 0.015);
   }
 
-  /** LISTEN in / out (a click: the AudioContext may start now). */
+  /** Turns LISTEN in or out. Why: the LISTEN key calls it. The AudioContext can start now, because a click started it. */
   set(on: boolean): void {
     if (on === this.on) return;
     this.on = on;
@@ -138,6 +172,11 @@ class HeadphoneMonitor {
     this.emit();
   }
 
+  /**
+   * Opens the WebSocket of the flow and sends each binary message to the worklet.
+   *
+   * Why: the audio comes from the Tap on this socket. `gen` ignores the messages of an old socket.
+   */
   private open(): void {
     const gen = ++this.gen;
     window.clearTimeout(this.retry);
@@ -160,12 +199,13 @@ class HeadphoneMonitor {
     };
   }
 
+  /** Opens the socket again after 2 s while LISTEN is in. Why: the monitor comes back when the Tap starts again. */
   private again(gen: number): void {
     if (!this.on || gen !== this.gen) return;
     this.retry = window.setTimeout(() => { if (this.on && gen === this.gen) this.open(); }, 2000);
   }
 
-  /** the Tap's hello: a context at the flow's rate, made (again) when that rate is new */
+  /** Reads the hello of the Tap. When the rate is new, it makes a new context at that rate. Why: no resampling in the page. */
   private async greet(text: string, gen: number): Promise<void> {
     try { this.hello = JSON.parse(text); } catch { return; }
     const rate = this.hello?.rate;
@@ -173,6 +213,11 @@ class HeadphoneMonitor {
     this.emit();
   }
 
+  /**
+   * Makes the AudioContext at `rate`, loads the worklet and connects worklet → gain → output.
+   *
+   * Why: the context must run at the rate of the flow. A context from an old socket (`gen`) is not used.
+   */
   private async context(rate: number, gen: number): Promise<void> {
     this.dropContext();
     let ctx: SinkCtx;
@@ -201,6 +246,7 @@ class HeadphoneMonitor {
     if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
   }
 
+  /** Disconnects and closes the context. Why: a new rate or LISTEN out needs a new context or none. */
   private dropContext(): void {
     try { this.node?.disconnect(); } catch { /* gone */ }
     this.node = null;
@@ -209,6 +255,7 @@ class HeadphoneMonitor {
     this.ctx = null;
   }
 
+  /** Closes the socket and clears the state. With `all`, it also closes the context. Why: a new SOURCE keeps the context; LISTEN out does not. */
   private close(all = false): void {
     this.gen++;
     window.clearTimeout(this.retry);
@@ -223,4 +270,5 @@ class HeadphoneMonitor {
   }
 }
 
+/** The one headphone monitor of the page. Why: index.ts reads and drives it. */
 export const headphoneMonitor = new HeadphoneMonitor();
