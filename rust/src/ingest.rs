@@ -22,10 +22,10 @@
 //! The clock of the page is not the clock of the Tap. Thus the chunks wait in a small queue, and a writer on the
 //! TAI clock takes them out. The head of the flow is always at the clock. This is necessary because a router output
 //! runs only as far as its slowest input has written. A head that stops would stop the output.
-//! - Playback starts when approx. 40 ms is in the queue.
+//! - Playback starts when approx. 80 ms is in the queue (two chunks of the page).
 //! - When the queue is empty (a gap, or the share stopped), the writer writes silence. It starts again at the next
 //!   chunk.
-//! - When more than approx. 200 ms is in the queue, the oldest audio goes, back to approx. 40 ms (the live edge).
+//! - When more than approx. 200 ms is in the queue, the oldest audio goes, back to approx. 80 ms (the live edge).
 //! - The first chunk makes the flow. The writer then writes it for as long as the Tap runs (silence when the page
 //!   sends nothing). Thus a router output that takes the flow never waits for it.
 
@@ -39,9 +39,11 @@ use wbs_rackio::{lock, MAX_BLOCK, RING_S};
 
 /// The sample rate of each ingest, in Hz. Why: the page resamples to 48 kHz, and the flows use this rate.
 pub const RATE: u32 = 48000;
-/// The frames in the queue before playback starts, and the depth after a cut: 40 ms.
-/// Why: this margin absorbs the jitter of the page and the network.
-const TARGET: usize = 1920;
+/// The frames in the queue before playback starts, and the depth after a cut: 80 ms (two chunks of the page).
+/// Why: this margin absorbs the jitter of the page and the network. With 40 ms (one chunk, until 2026-12-13), the
+/// queue was empty each time a chunk came late: 7 gaps in 5 min with chunks up to 30 ms late, 16 with a page clock
+/// 100 ppm slow (test `five_minutes_of_jittered_chunks_play_without_a_gap`). With 80 ms: 0 and 1 (XTM#83).
+const TARGET: usize = 3840;
 /// The maximum frames in the queue: 200 ms. More than this, and the oldest audio goes.
 /// Why: the delay from the page to the flow must stay short.
 const MAX_DEPTH: usize = 9600;
@@ -145,8 +147,8 @@ impl Queue {
 
     /// Takes `n` frames out, planar.
     ///
-    /// Why: the writer needs audio for each tick. Until approx. 40 ms is in the queue, it gives silence. When the
-    /// queue becomes empty, the remaining frames are silence and the queue waits for 40 ms again.
+    /// Why: the writer needs audio for each tick. Until approx. 80 ms is in the queue, it gives silence. When the
+    /// queue becomes empty, the remaining frames are silence and the queue waits for 80 ms again.
     pub fn take(&mut self, n: usize) -> Vec<Vec<f64>> {
         let mut out = vec![vec![0.0f64; n]; self.ch];
         // The held peak falls approx. 20 dB each second, also when no audio comes.
@@ -284,12 +286,12 @@ mod tests {
         let mut q = Queue::new(2);
         let chunk: Vec<f32> = (0..TARGET).flat_map(|i| [i as f32, -(i as f32)]).collect();
         q.push(&chunk[..chunk.len() / 2]);
-        assert!(q.take(10).iter().all(|c| c.iter().all(|v| *v == 0.0)), "silence until 40 ms queued");
+        assert!(q.take(10).iter().all(|c| c.iter().all(|v| *v == 0.0)), "silence until 80 ms queued");
         q.push(&chunk[chunk.len() / 2..]);
         let out = q.take(4);
         assert_eq!(out[0], vec![0.0, 1.0, 2.0, 3.0], "left, de-interleaved, in order");
         assert_eq!(out[1], vec![0.0, -1.0, -2.0, -3.0]);
-        let rest = q.take(TARGET); // 4 frames short: the tail is silence, and the queue waits for 40 ms again.
+        let rest = q.take(TARGET); // 4 frames short: the tail is silence, and the queue waits for 80 ms again.
         assert_eq!(rest[0][TARGET - 5], (TARGET - 1) as f32 as f64);
         assert_eq!(rest[0][TARGET - 4], 0.0);
         assert_eq!(q.underruns, 1);
@@ -314,7 +316,49 @@ mod tests {
         q.push(&s);
         assert_eq!(q.depth(), TARGET);
         assert_eq!(q.dropped as usize, frames - TARGET);
-        assert_eq!(q.take(1)[0][0], (frames - TARGET) as f64, "the newest 40 ms kept");
+        assert_eq!(q.take(1)[0][0], (frames - TARGET) as f64, "the newest 80 ms kept");
+    }
+
+    /// Plays `secs` seconds of 40 ms chunks (as tab-uplink.ts sends them) into a queue that the writer empties in
+    /// 2 ms ticks. Each chunk is late by 0 to `late_ms` (a fixed pseudo-random series), and the page clock is
+    /// `ppm` fast (negative: slow). Gives (underruns, dropped).
+    ///
+    /// Why: the counters of the live Tap (315 underruns, 499,906 dropped, XTM#83) cannot be read back to a cause
+    /// without a browser. This plays the same timing with no browser and no clock.
+    fn soak(secs: u64, late_ms: u64, ppm: f64) -> (u64, u64) {
+        let chunk = 1920usize;
+        let mut q = Queue::new(2);
+        let block = vec![0.1f32; chunk * 2];
+        let mut seed = 12345u64;
+        let mut arrived = 0u64; // The arrival of the last chunk, µs. A WebSocket keeps the order.
+        let mut next_chunk = 0u64;
+        let tick_us = 2000u64;
+        let mut t = 0u64;
+        while t < secs * 1_000_000 {
+            loop {
+                let sent = (next_chunk as f64 * 40_000.0 / (1.0 + ppm * 1e-6)) as u64;
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                let at = (sent + (seed >> 33) % (late_ms * 1000 + 1)).max(arrived);
+                if at > t {
+                    break;
+                }
+                arrived = at;
+                q.push(&block);
+                next_chunk += 1;
+            }
+            q.take(96);
+            t += tick_us;
+        }
+        (q.underruns, q.dropped)
+    }
+
+    #[test]
+    fn five_minutes_of_jittered_chunks_play_without_a_gap() {
+        // A chunk up to 30 ms late, the page clock in time, 100 ppm fast, 100 ppm slow.
+        assert_eq!(soak(300, 30, 0.0), (0, 0), "jitter only");
+        assert_eq!(soak(300, 30, 100.0), (0, 0), "page clock fast: 30 ms more in 5 min, under the 200 ms cut");
+        let (u, d) = soak(300, 30, -100.0);
+        assert!(u <= 1 && d == 0, "page clock slow: 30 ms less in 5 min, at most one gap ({u} underruns)");
     }
 
     #[test]

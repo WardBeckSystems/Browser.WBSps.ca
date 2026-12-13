@@ -33,7 +33,7 @@ Flows like any other: every flow picker (the console's channels, PLACEMENT, the 
 | `GET /api/egress/<flow>` | `{flow, found, label, channels, rate, listeners}` |
 | `GET /api/egress` | `{chunk_ms, max_behind_ms, listeners: [{id, flow, since_s, frames_sent, dropped}]}` |
 
-Ingest: the chunks wait in a queue a writer on the TAI clock empties, so the flow's head is always at the clock; it plays from 40 ms queued, writes silence when dry, and cuts back to 40 ms past 200 ms. Egress: the reader starts 40 ms behind the flow's head and skips back to it when more than 200 ms behind; the page's jitter buffer plays from 80 ms and cuts back past 300 ms.
+Ingest: the chunks wait in a queue a writer on the TAI clock empties, so the flow's head is always at the clock; it plays from 80 ms queued (two chunks, so a late chunk leaves no gap), writes silence when dry, and cuts back to 80 ms past 200 ms. Egress: the reader starts 40 ms behind the flow's head and skips back to it when more than 200 ms behind; the page's jitter buffer plays from 80 ms and cuts back past 300 ms.
 
 ## Files
 
