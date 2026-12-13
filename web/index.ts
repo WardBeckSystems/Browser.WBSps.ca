@@ -9,7 +9,7 @@
  *
  * WBR  WEB BROWSER RECEIVER (one wide)
  *   SHARED     What is shared: the title of the tab or window on yellow (a name), its origin below it, green while live.
- *   the VU     The level of the shared tab, as the page sends it.
+ *   the VU     The level of the shared tab, as the page sends it: the 300 ms average (a VU, not the peak).
  *   SHARE      Picks a tab (the picker of the browser). When lit, it shows STOP and stops the share. The page has one
  *              share: the CH 2 of the router is the same tab on the same uplink (sharedTabUplink, through the shell
  *              src/modules/tab-uplink.ts).
@@ -268,8 +268,8 @@ export class BrowserView {
   private paint(): void {
     const up = sharedTabUplink(() => DAEMON);
     const db: Record<string, number> = {
-      tab: up.sending ? Math.max(...up.peakDb()) : -120,
-      mic: browserMic.peakDb(),
+      tab: up.sending ? Math.max(...up.vuDb()) : -120,
+      mic: browserMic.vuDb(),
       hp: mon.peakDb(),
     };
     this.el.querySelectorAll<HTMLElement>('[data-bw-vu]').forEach((v) => {

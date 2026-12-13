@@ -56,6 +56,8 @@ class BrowserMic {
 
   /** Gives the level of the microphone, in dBFS (−120 when off or quiet). Why: the VU of the MIC section shows it. */
   peakDb(): number { return this.on ? this.uplink.peakDb()[0] ?? -120 : -120; }
+  /** Gives the VU level (300 ms average) of the microphone in dB (−120: off). Why: the VU of the face reads the average, not the peak. */
+  vuDb(): number { return this.on ? this.uplink.vuDb()[0] ?? -120 : -120; }
   /** Tells if the uplink sends now. Why: the face shows this on the TAP screen. */
   get sending(): boolean { return this.uplink.sending; }
 
