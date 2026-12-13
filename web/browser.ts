@@ -12,9 +12,10 @@
  */
 
 import { ShownTimer } from '../../src/modules/visible-loop';
+import { tapBase } from '../../src/core/tap-base';
 
 /** The address of the Tap. Why: each file of the face calls the same Tap. */
-export const DAEMON = 'http://localhost:8467';
+export const DAEMON = tapBase();
 
 /** The reply of GET /api/ingest/<name>. Why: the TAP screens and the VUs read these fields. */
 export interface IngestStatus {
