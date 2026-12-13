@@ -3,7 +3,6 @@
    Plate, ink, legends and keys from the theme's tokens (wbs-modules.css); the screens are the dot matrix, the meters
    the small square VU (square-vu.ts), the LEVEL knob the strips' Elma knob (insert-rack.ts elmaKnobSvg). */
 .bw-mod { gap: 4px; }
-.bw-mod .dm-name { max-width: none; width: 100%; display: block; }
 .bw-two { display: flex; flex-direction: column; gap: 2px; }
 .bw-screen { display: block; cursor: pointer; }
 .bw-screen:is(:hover, :focus-visible) { outline: 1px solid rgba(255, 59, 47, 0.55); outline-offset: 1px; }
