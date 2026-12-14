@@ -34,6 +34,7 @@ import { dotName } from '../../src/views/xtm/lib/dot-name';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
 import { squareVuSvg, moveDial } from '../../src/modules/square-vu';
 import { elmaKnobSvg, installKnobDefs } from '../../src/modules/insert-rack';
+import { knobDragT, wheelT } from '../../src/modules/knob-drag';
 import { racks } from '../../src/audio/engine/racks';
 import { layoutFootTitles } from '../../src/modules/foot-title';
 import { sharedTabUplink, type BrowserTabInfo } from '../../src/modules/tab-uplink';
@@ -130,28 +131,22 @@ export class BrowserView {
     });
     // A double-click (or CTRL + click, src/modules/ctrl-reset.ts) sets the HEADPHONE LEVEL back to unity (0 dB).
     this.el.addEventListener('dblclick', (e) => { if ((e.target as HTMLElement).closest('[data-bw-level]')) mon.setLevel(0); });
+    // The drag law (src/modules/knob-drag.ts): up / down, 200 px for the whole LEVEL travel, fine with Shift / Ctrl /
+    // a second finger; the wheel a dB a notch.
+    const LEVEL = { min: LEVEL_MIN, max: LEVEL_MAX, step: 1 };
+    const tOf = () => (mon.s.level - LEVEL_MIN) / (LEVEL_MAX - LEVEL_MIN);
+    const toLevel = (t: number) => mon.setLevel(LEVEL_MIN + t * (LEVEL_MAX - LEVEL_MIN));
     this.el.addEventListener('wheel', (e) => {
       if (!(e.target as HTMLElement).closest('[data-bw-level]')) return;
       e.preventDefault();
-      mon.setLevel(mon.s.level + (e.deltaY < 0 ? 1 : -1));
-      this.knob();
+      const d = wheelT(e, LEVEL);
+      if (d) { toLevel(Math.max(0, Math.min(1, tOf() + d))); this.knob(); }
     }, { passive: false });
     this.el.addEventListener('pointerdown', (e) => {
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-bw-level]');
-      if (!k) return;
-      e.preventDefault();
-      k.setPointerCapture(e.pointerId);
+      if (!k || e.button > 0) return;
       this.holding = true;
-      const y0 = e.clientY, v0 = mon.s.level;
-      const move = (m: PointerEvent) => { mon.setLevel(v0 + (y0 - m.clientY) / 3); this.knob(); };
-      const up = () => {
-        k.removeEventListener('pointermove', move); k.removeEventListener('pointerup', up); k.removeEventListener('pointercancel', up);
-        this.holding = false;
-        this.render();
-      };
-      k.addEventListener('pointermove', move);
-      k.addEventListener('pointerup', up);
-      k.addEventListener('pointercancel', up);
+      knobDragT(e, k, LEVEL, tOf(), (t) => { toLevel(t); this.knob(); }, () => { this.holding = false; this.render(); });
     });
     registerApiHover((el) => this.apiOf(el));
     this.render();
