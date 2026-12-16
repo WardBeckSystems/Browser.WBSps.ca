@@ -1,6 +1,6 @@
 # Browser · WBSps.ca
 
-The **BROWSER** rack, first in the XTM's **INPUTS** drop-up: this browser's own audio in and out of the Ward-Beck Audio Tap, with nothing installed but the page. Its faces (`web/`) and its Tap plugin (`rust/`, crate `wbs-browser`), together.
+The **BROWSER** bucket, first in the XTM's **INPUTS** drop-up: this browser's own audio in and out of the Ward-Beck Audio Tap, with nothing installed but the page. Its faces (`web/`) and its Tap plugin (`rust/`, crate `wbs-browser`), together.
 
 > "the very first module on the inputs should be a web browser reciever" · "and then another called web browser microphone and heahone monitor inputs" (2026-12-12, XTM #83)
 
@@ -20,7 +20,7 @@ The picks are kept in this browser. MIC ON and LISTEN never are: after a reload 
 | `browser-tab` | `wbs-flow-browser-tab` (BROWSER TAB) | 2 |
 | `browser-mic` | `wbs-flow-browser-mic` (BROWSER MIC) | 1 |
 
-Flows like any other: every flow picker (the console's channels, PLACEMENT, the insert racks, NDI, the meters' sources) lists them, and the router's CH 2 is the tab.
+Flows like any other: every flow picker (the console's channels, PLACEMENT, the insert buckets, NDI, the meters' sources) lists them, and the router's CH 2 is the tab.
 
 ## API
 
