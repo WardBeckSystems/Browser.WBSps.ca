@@ -14,7 +14,9 @@
 //!   /api/egress/<flow>.
 //! - plugin.rs: the plugin that connects the crate to the Tap host.
 
+/// A flow of the Tap back to the page: the HEADPHONE of the M470W.
 pub mod egress;
+/// The audio of the page into the Tap: the M490W and the MIC of the M470W.
 pub mod ingest;
 mod plugin;
 pub use plugin::plug;

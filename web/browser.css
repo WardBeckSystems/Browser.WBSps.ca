@@ -1,5 +1,5 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
-/* The BROWSER rack (Browser.WBSps.ca/web/index.ts): WBR one wide, WBM two wide in two columns (MIC | HEADPHONE).
+/* The BROWSER rack (Browser.WBSps.ca/web/index.ts): M490W one wide, M470W two wide in two columns (MIC | HEADPHONE).
    Plate, ink, legends and keys from the theme's tokens (wbs-modules.css); the screens are the dot matrix, the meters
    the small square VU (square-vu.ts), the LEVEL knob the strips' Elma knob (insert-rack.ts elmaKnobSvg). */
 .bw-mod { gap: 4px; }

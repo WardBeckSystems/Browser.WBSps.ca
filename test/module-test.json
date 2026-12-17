@@ -1,6 +1,6 @@
 {
   "views": [
-    {"view": "browser", "minModules": 2, "models": ["WBR", "WBM"], "selectors": {"[data-bw-vu]": 3, "[data-bw-share]": 1, "[data-bw-mic]": 1, "[data-bw-listen]": 1, "[data-bw-proc]": 3, "[data-bw-level]": 1}, "golden": false}
+    {"view": "browser", "minModules": 2, "models": ["M490W", "M470W"], "selectors": {"[data-bw-vu]": 3, "[data-bw-share]": 1, "[data-bw-mic]": 1, "[data-bw-listen]": 1, "[data-bw-proc]": 3, "[data-bw-level]": 1}, "golden": false}
   ],
   "rust": {"crates": ["wbs-browser"]},
   "api": [

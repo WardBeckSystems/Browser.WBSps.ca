@@ -47,7 +47,7 @@ class BrowserMic {
   private listeners = new Set<() => void>();
   private gen = 0;
 
-  /** Calls `cb` at each change. Why: the face draws the WBM module again. */
+  /** Calls `cb` at each change. Why: the face draws the M470W module again. */
   onChange(cb: () => void): () => void { this.listeners.add(cb); return () => this.listeners.delete(cb); }
   /** Tells each listener of a change. Why: one place for each change of state. */
   private emit(): void { this.listeners.forEach((cb) => cb()); }

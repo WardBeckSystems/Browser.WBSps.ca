@@ -1,0 +1,41 @@
+{
+  "modules": [
+    {
+      "model": "M490W",
+      "name": "Web Browser Receiver",
+      "does": "A SHARED TAB OR WINDOW INTO THE TAP",
+      "view": "browser",
+      "archive": null,
+      "from": "M490",
+      "core": { "repo": "WardBeckSystems/Browser.WBSps.ca", "path": "rust/src", "crate": "wbs-browser" },
+      "engine": { "plugin": "browser", "device": "browser-tab" },
+      "io": { "in": "none", "out": "audio" },
+      "guide": [
+        "PUSH SHARE. The browser asks what to share.",
+        "PICK a tab, and share its audio too.",
+        "WATCH its name come up at SHARED.",
+        "WATCH the lamp at TAP turn green."
+      ]
+    },
+    {
+      "model": "M470W",
+      "name": "Web Browser Microphone and Headphone Monitor",
+      "does": "THIS COMPUTER'S MICROPHONE IN, ANY FLOW OUT",
+      "view": "browser",
+      "archive": null,
+      "from": "M470",
+      "core": { "repo": "WardBeckSystems/Browser.WBSps.ca", "path": "rust/src", "crate": "wbs-browser" },
+      "engine": { "plugin": "browser", "device": "browser-mic" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PICK your microphone at MIC.",
+        "PUSH MIC ON, and allow the microphone.",
+        "WATCH the lamp at TAP turn green.",
+        "PICK the flow to hear at HEADPHONE.",
+        "PUSH LISTEN.",
+        "TURN the knob to set your level.",
+        "WATCH the lamp at LINK turn green."
+      ]
+    }
+  ]
+}

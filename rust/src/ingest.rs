@@ -57,8 +57,11 @@ const IDLE: Duration = Duration::from_secs(2);
 pub struct Spec {
     /// The name in the path: /api/ingest/<name>.
     pub name: &'static str,
+    /// The id of the MXL flow that it writes.
     pub flow: &'static str,
+    /// The name that the flow pickers show.
     pub label: &'static str,
+    /// The channels of the flow, and of each chunk that the page sends.
     pub channels: usize,
     /// What the ingest is, for the signal path (wbs_plugin::path).
     pub what: &'static str,

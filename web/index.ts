@@ -7,7 +7,7 @@
  * reciever" · "and then another called web browser microphone and heahone monitor inputs"). This file draws the two
  * modules and sends the clicks. browser.ts, mic.ts and monitor.ts hold the state.
  *
- * WBR  WEB BROWSER RECEIVER (one wide)
+ * M490W  WEB BROWSER RECEIVER (one wide)
  *   SHARED     What is shared: the title of the tab or window on yellow (a name), its origin below it, green while live.
  *   the VU     The level of the shared tab, as the page sends it: the 300 ms average (a VU, not the peak).
  *   SHARE      Picks a tab (the picker of the browser). When lit, it shows STOP and stops the share. The page has one
@@ -16,7 +16,7 @@
  *   TAP        The ingest of the Tap (/api/ingest/browser-tab). The lamp is green while the Tap receives. Then the
  *              queue in ms, U = the times the queue was empty, D = the frames dropped at the live edge.
  *
- * WBM  WEB BROWSER MICROPHONE + HEADPHONE MONITOR (two wide)
+ * M470W  WEB BROWSER MICROPHONE + HEADPHONE MONITOR (two wide)
  *   MIC        The input (the list of the browser; the names show after the user allows a microphone).
  *              ECHO / NOISE / AGC (all out: the microphone as it is). Its VU. MIC ON (the permission prompt opens
  *              then, and only then; nothing is sent before). The ingest of the Tap (/api/ingest/browser-mic →
@@ -75,7 +75,7 @@ const MASTER = 'wbs-flow-master-stereo';
 /**
  * Gives the TAP line of an ingest: the lamp, a short text, its colour and a tooltip.
  *
- * Why: the WBR and the MIC section show the state of their ingests in the same way.
+ * Why: the M490W and the MIC section show the state of their ingests in the same way.
  */
 function tapLine(s: IngestStatus | undefined, sent: boolean): { lamp: string; text: string; colour: 'green' | 'red'; title: string } {
   if (!browserTap.online) return { lamp: '', text: 'NO TAP', colour: 'red', title: 'The Ward-Beck Audio Tap does not answer: nothing is sent' };
@@ -91,7 +91,7 @@ const knobAngle = (db: number) => -135 + (270 * (db - LEVEL_MIN)) / (LEVEL_MAX -
 const levelText = (db: number) => (db <= LEVEL_MIN ? 'OFF' : `${db > 0 ? '+' : ''}${db} DB`);
 
 /**
- * The view of the BROWSER rack: the WBR and WBM modules.
+ * The view of the BROWSER rack: the M490W and M470W modules.
  *
  * Why: the XTM makes one BrowserView for the INPUTS ▸ BROWSER rack (src/app.ts) and gives it the audio engine.
  */
@@ -153,13 +153,13 @@ export class BrowserView {
     return this;
   }
 
-  /** Gives the shared stream and its info, or nulls. Why: the WBR, SHARE and the API hover read it. */
+  /** Gives the shared stream and its info, or nulls. Why: the M490W, SHARE and the API hover read it. */
   private get tab(): { stream: MediaStream | null; info: BrowserTabInfo | null } {
     const stream = this.audio?.tabStream?.() ?? null;
     return { stream, info: stream ? this.audio?.tabInfo ?? null : null };
   }
 
-  /** Gives the HTML of the WBR module. Why: `render` draws the rack from the state. */
+  /** Gives the HTML of the M490W module. Why: `render` draws the rack from the state. */
   private rxHtml(): string {
     const { stream, info } = this.tab, shared = !!stream;
     const up = sharedTabUplink(() => DAEMON);
@@ -168,8 +168,8 @@ export class BrowserView {
     // When nothing is shared, the name tells it, and the second row is empty (never the same information two times).
     const where = !shared ? ' ' : info?.origin || (info?.surface === 'window' ? 'WINDOW' : info?.surface === 'monitor' ? 'SCREEN' : 'TAB');
     const tip = shared ? `${info?.title ?? ''}${info?.origin ? ` · ${info.origin}` : ''}${info?.sampleRate ? ` · ${info.sampleRate / 1000} kHz` : ''}` : 'Nothing shared: SHARE picks a tab or window';
-    return `<section class="wbs-mod bw-mod bw-rx" data-bw="rx" aria-label="WBR Web Browser Receiver" title="WBR: the browser's own audio (a shared tab or window) into the Tap as wbs-flow-browser-tab">
-      <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>WBR</span></div>
+    return `<section class="wbs-mod bw-mod bw-rx" data-bw="rx" aria-label="M490W Web Browser Receiver" title="M490W: the browser's own audio (a shared tab or window) into the Tap as wbs-flow-browser-tab">
+      <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>M490W</span></div>
       <div class="wbs-mod-grp" data-title="SHARED" title="${esc(tip)}">${two(title, shared ? 'yellow' : 'red')}${dotName(where, COLS, '', shared ? 'green' : 'red')}</div>
       <div class="wbs-mod-grp bw-vu" data-bw-vu="tab" title="The shared tab's level as this page sends it (−18 dBFS = 0 VU)">${squareVuSvg(undefined, 'crop')}</div>
       <div class="wbs-mod-grp"><div class="wbs-keys bw-keys1">
@@ -180,7 +180,7 @@ export class BrowserView {
     </section>`;
   }
 
-  /** Gives the HTML of the MIC section of the WBM. Why: `render` draws the rack from the state. */
+  /** Gives the HTML of the MIC section of the M470W. Why: `render` draws the rack from the state. */
   private micHtml(): string {
     const m = browserMic, s = m.s;
     const dev = s.device ? m.devices.find((d) => d.id === s.device)?.label ?? 'PICKED MIC' : 'DEFAULT';
@@ -200,11 +200,12 @@ export class BrowserView {
     </div>`;
   }
 
-  /** Gives the HTML of the HEADPHONE section of the WBM. Why: `render` draws the rack from the state. */
+  /** Gives the HTML of the HEADPHONE section of the M470W. Why: `render` draws the rack from the state. */
   private hpHtml(): string {
     const s = mon.s;
     const flow = racks.flows.find((f) => f.id === s.flow);
-    const label = flow?.label || mon.hello?.label || s.flow || 'NONE';
+    // With no Tap there is no label: the master still has its name, not a cut id.
+    const label = flow?.label || mon.hello?.label || (s.flow === MASTER ? 'MASTER' : s.flow) || 'NONE';
     const src = shortFlowName(label).toUpperCase(); // The full label is in the tooltip.
     const out = !mon.canPickOutput ? 'DEFAULT' : s.sink ? mon.outputs.find((o) => o.id === s.sink)?.label ?? 'PICKED OUT' : 'DEFAULT';
     const playing = mon.on && mon.linked && !!mon.hello?.found;
@@ -243,8 +244,8 @@ export class BrowserView {
     if (this.holding || document.querySelector('.dm-menu, .dm-kbd')) return;
     // LEVEL is not part of the shape. A turn moves only the knob (knob()).
     const html = `<div class="wbs-bay bw-bay">${this.rxHtml()}
-      <section class="wbs-mod bw-mod bw-mh" data-bw="mh" data-rack-units="2" style="--rack-units:2" aria-label="WBM Web Browser Microphone and Headphone Monitor" title="WBM: this browser's microphone into the Tap (wbs-flow-browser-mic), and any flow of the Tap on this computer's headphones">
-        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>WBM</span></div>
+      <section class="wbs-mod bw-mod bw-mh" data-bw="mh" data-rack-units="2" style="--rack-units:2" aria-label="M470W Web Browser Microphone and Headphone Monitor" title="M470W: this browser's microphone into the Tap (wbs-flow-browser-mic), and any flow of the Tap on this computer's headphones">
+        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>M470W</span></div>
         <div class="bw-cols">${this.micHtml()}${this.hpHtml()}</div>
         <div class="wbs-mod-does">WEB BROWSER MIC / HEADPHONE MONITOR</div>
       </section></div>`;
@@ -349,7 +350,7 @@ export class BrowserView {
     if (!this.el.contains(el)) return null;
     const h = (el as HTMLElement).closest<HTMLElement>('[data-bw-share], [data-bw-mic], [data-bw-proc], [data-bw-listen], [data-bw-mute], [data-bw-src], [data-bw-level]');
     if (!h) return null;
-    const rx = 'WBR Web Browser Receiver', mh = 'WBM Web Browser Microphone + Headphone Monitor';
+    const rx = 'M490W Web Browser Receiver', mh = 'M470W Web Browser Microphone + Headphone Monitor';
     if (h.dataset.bwShare !== undefined) return { module: rx, does: 'The shared tab into the Tap as wbs-flow-browser-tab', control: 'SHARE', value: this.tab.stream ? 'shared' : 'not shared', method: 'LOCAL', path: '/api/ingest/browser-tab', read: '/api/ingest/browser-tab → .receiving' };
     if (h.dataset.bwMic !== undefined) return { module: mh, does: "This browser's microphone into the Tap as wbs-flow-browser-mic", control: 'MIC ON', value: String(browserMic.on), method: 'LOCAL', path: '/api/ingest/browser-mic', read: '/api/ingest/browser-mic → .receiving' };
     if (h.dataset.bwProc !== undefined) { const p = h.dataset.bwProc as Proc; return { module: mh, control: PROCS.find((x) => x[0] === p)![1], value: String(browserMic.s[p]), range: 'true | false (getUserMedia constraint)', method: 'LOCAL', path: '/api/ingest/browser-mic' }; }
