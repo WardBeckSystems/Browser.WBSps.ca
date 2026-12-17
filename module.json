@@ -7,7 +7,7 @@
       "view": "browser",
       "archive": null,
       "from": "M490",
-      "core": { "repo": "WardBeckSystems/Browser.WBSps.ca", "path": "rust/src", "crate": "wbs-browser" },
+      "core": { "repo": "WardBeckSystems/M490W-Browser.WBSps.ca", "path": "rust/src", "crate": "wbs-browser" },
       "engine": { "plugin": "browser", "device": "browser-tab" },
       "io": { "in": "none", "out": "audio" },
       "guide": [
@@ -24,7 +24,7 @@
       "view": "browser",
       "archive": null,
       "from": "M470",
-      "core": { "repo": "WardBeckSystems/Browser.WBSps.ca", "path": "rust/src", "crate": "wbs-browser" },
+      "core": { "repo": "WardBeckSystems/M490W-Browser.WBSps.ca", "path": "rust/src", "crate": "wbs-browser" },
       "engine": { "plugin": "browser", "device": ["browser-mic", "headphone-monitor"] },
       "io": { "in": "audio", "out": "audio" },
       "guide": [

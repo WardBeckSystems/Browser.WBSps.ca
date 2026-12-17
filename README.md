@@ -3,8 +3,8 @@
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|
-| **M490W Web Browser Receiver** | A SHARED TAB OR WINDOW INTO THE TAP | [#browser](https://xtm.wbsps.ca/#browser) | new; from [M490](https://github.com/WardBeckSystems/MODULES.INPUT-PRE-AMPS.M490-Stereo-Input-Module) | [wbs-browser](https://github.com/WardBeckSystems/Browser.WBSps.ca/tree/main/rust/src) |
-| **M470W Web Browser Microphone and Headphone Monitor** | THIS COMPUTER'S MICROPHONE IN, ANY FLOW OUT | [#browser](https://xtm.wbsps.ca/#browser) | new; from [M470](https://github.com/WardBeckSystems/MODULES.INPUT-PRE-AMPS.M470-Input-Module) | [wbs-browser](https://github.com/WardBeckSystems/Browser.WBSps.ca/tree/main/rust/src) |
+| **M490W Web Browser Receiver** | A SHARED TAB OR WINDOW INTO THE TAP | [#browser](https://xtm.wbsps.ca/#browser) | new; from [M490](https://github.com/WardBeckSystems/MODULES.INPUT-PRE-AMPS.M490-Stereo-Input-Module) | [wbs-browser](https://github.com/WardBeckSystems/M490W-Browser.WBSps.ca/tree/main/rust/src) |
+| **M470W Web Browser Microphone and Headphone Monitor** | THIS COMPUTER'S MICROPHONE IN, ANY FLOW OUT | [#browser](https://xtm.wbsps.ca/#browser) | new; from [M470](https://github.com/WardBeckSystems/MODULES.INPUT-PRE-AMPS.M470-Input-Module) | [wbs-browser](https://github.com/WardBeckSystems/M490W-Browser.WBSps.ca/tree/main/rust/src) |
 <!-- /made:top -->
 
 Two modules that join this web browser to the Ward-Beck Audio Tap. Nothing is installed but the page.
@@ -157,7 +157,7 @@ Ingest: the chunks wait in a queue a writer on the TAI clock empties, so the flo
 <!-- made:hooks -->
 ### DSP and engine
 
-Crate [`wbs-browser`](https://github.com/WardBeckSystems/Browser.WBSps.ca/tree/main/rust/src)
+Crate [`wbs-browser`](https://github.com/WardBeckSystems/M490W-Browser.WBSps.ca/tree/main/rust/src)
 
 | Public item | What it does |
 |---|---|
