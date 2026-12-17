@@ -59,7 +59,7 @@ export interface BrowserAudio {
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 /** The width of each dot-matrix screen, in characters. Why: all screens on the modules have the same width. */
-const COLS = 8;
+const COLS = 7;
 /** Gives a name on two rows of a dot-matrix screen, in whole words (screenLines). Why: titles and device names are long. */
 const two = (text: string, colour: 'yellow' | 'green' | 'red'): string =>
   `<span class="bw-two">${screenLines(text, COLS).map((t) => dotName(t || ' ', COLS, '', colour)).join('')}</span>`;
@@ -172,7 +172,7 @@ export class BrowserView {
       <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>M490W</span></div>
       <div class="wbs-mod-grp" data-title="SHARED" title="${esc(tip)}">${two(title, shared ? 'yellow' : 'red')}${dotName(where, COLS, '', shared ? 'green' : 'red')}</div>
       <div class="wbs-mod-grp bw-vu" data-bw-vu="tab" title="The shared tab's level as this page sends it (−18 dBFS = 0 VU)">${squareVuSvg(undefined, 'crop')}</div>
-      <div class="wbs-mod-grp"><div class="wbs-keys bw-keys1">
+      <div class="wbs-mod-grp bw-grow bw-main"><div class="wbs-keys bw-keys1">
         <button type="button" class="wbs-key${shared ? ' active' : ''}" data-bw-share aria-pressed="${shared}" title="${esc(shared ? 'Sharing: press to stop' : 'Share a tab or window (its audio): the browser asks which')}">${shared ? 'STOP' : 'SHARE'}</button>
       </div></div>
       <div class="wbs-mod-grp" data-title="TAP"><div class="bw-row" title="${esc(tap.title)}"><i class="bw-lamp${tap.lamp}"></i>${dotName(tap.text, COLS, '', tap.colour)}</div></div>
@@ -190,10 +190,10 @@ export class BrowserView {
       <div class="wbs-mod-grp" data-title="MIC">
         <span class="bw-screen" data-bw-mic-dev role="button" tabindex="0" title="${esc(`${dev}: click to pick the input`)}">${two(dev, m.on ? 'green' : 'red')}</span>
       </div>
-      <div class="wbs-mod-grp"><div class="wbs-keys bw-keys3">${PROCS.map(([k, l, what]) =>
+      <div class="wbs-mod-grp bw-grow"><div class="wbs-keys bw-keys3">${PROCS.map(([k, l, what]) =>
         `<button type="button" class="wbs-key${s[k] ? ' active' : ''}" data-bw-proc="${k}" aria-pressed="${s[k]}" title="${esc(`${what}: ${s[k] ? 'in' : 'out (the microphone as it is)'}`)}">${l}</button>`).join('')}</div></div>
       <div class="wbs-mod-grp bw-vu" data-bw-vu="mic" title="The microphone's level as this page sends it (−18 dBFS = 0 VU)">${squareVuSvg(undefined, 'crop')}</div>
-      <div class="wbs-mod-grp"><div class="wbs-keys bw-keys1">
+      <div class="wbs-mod-grp bw-grow bw-main"><div class="wbs-keys bw-keys1">
         <button type="button" class="wbs-key${m.on ? ' active' : ''}" data-bw-mic aria-pressed="${m.on}" title="${esc(m.on ? 'The microphone is on and sent: press to stop' : 'Turn the microphone on (the browser asks for it now) and send it to the Tap as wbs-flow-browser-mic')}">MIC ON</button>
       </div></div>
       <div class="wbs-mod-grp" data-title="TAP"><div class="bw-row" title="${esc(state.title)}"><i class="bw-lamp${state.lamp}"></i>${dotName(state.text, COLS, '', state.colour)}</div></div>
@@ -226,7 +226,7 @@ export class BrowserView {
         <span class="bw-knob ir-knob" data-bw-level role="slider" tabindex="0" aria-label="HEADPHONE LEVEL" aria-valuemin="${LEVEL_MIN}" aria-valuemax="${LEVEL_MAX}" aria-valuenow="\u0001LV" title="LEVEL: drag up or down, the wheel, or the arrow keys" style="--rot:\u0001ROT">${elmaKnobSvg('black')}</span>
         <span class="bw-level-val" data-bw-level-val>\u0001LVDOT</span>
       </div>
-      <div class="wbs-mod-grp"><div class="wbs-keys bw-keys2">
+      <div class="wbs-mod-grp bw-grow"><div class="wbs-keys bw-keys2">
         <button type="button" class="wbs-key${mon.on ? ' active' : ''}" data-bw-listen aria-pressed="${mon.on}" title="${esc(mon.on ? 'Listening: press to stop' : `Play ${s.flow} on this computer`)}">LISTEN</button>
         <button type="button" class="wbs-key${s.mute ? ' active' : ''}" data-bw-mute aria-pressed="${s.mute}" title="${s.mute ? 'Muted: press to hear' : 'Mute the headphones (the source keeps coming)'}">MUTE</button>
       </div></div>

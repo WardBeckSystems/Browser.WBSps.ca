@@ -12,18 +12,29 @@
 .bw-col > .wbs-mod-grp + .wbs-mod-grp { margin-top: calc(var(--wbs-grp-gap, 8px) - 4px); }
 /* the square VU, cropped to its window, as wide as the column allows and never taller than its share */
 .bw-vu { flex: 0 1 auto; min-height: 0; display: flex; justify-content: center; }
-.bw-vu svg { width: 100%; max-width: 150px; height: auto; aspect-ratio: 364 / 256; display: block; }
+.bw-vu svg { width: 100%; height: auto; aspect-ratio: 364 / 256; display: block; }
 .bw-keys1 { --wbs-keys: 1; }
 .bw-keys2 { --wbs-keys: 2; }
 .bw-keys3 { --wbs-keys: 3; }
-.bw-row { display: grid; grid-template-columns: 9px minmax(0, 1fr); gap: 5px; align-items: center; }
-.bw-lamp { width: 9px; height: 9px; border-radius: 50%; background: #3a3a3a; box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.6); }
+/* The keys take the height that the screens and the VU leave, so that no module has an empty foot (the scale rule).
+   The key that opens the audio (SHARE, MIC ON) takes twice the share of the others. */
+.bw-grow { flex: 1 1 var(--wbs-key, 17px); min-height: var(--wbs-key, 17px); display: flex; }
+.bw-main { flex-grow: 2; }
+.bw-grow > .wbs-keys { flex: 1; min-width: 0; grid-auto-rows: minmax(0, 1fr); }
+.bw-grow .wbs-key { height: auto; }
+.bw-keys1 > .wbs-key { font-size: 1.5rem; }
+.bw-keys2 > .wbs-key { font-size: 0.95rem; }
+.bw-keys3 > .wbs-key { font-size: 0.72rem; letter-spacing: 0; }
+/* the lamp over its screen: both as large as the module allows */
+.bw-row { display: grid; justify-items: center; gap: 5px; }
+.bw-lamp { width: 22px; height: 22px; border-radius: 50%; background: #3a3a3a; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6); }
 .bw-lamp.lit { background: #4ade80; box-shadow: 0 0 6px #22c55e; }
 .bw-lamp.bad { background: #ef4444; box-shadow: 0 0 6px #dc2626; }
-/* LEVEL: the knob, its value on a small red screen beside it */
-.bw-level { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; align-items: center; }
-.bw-knob { display: block; width: 38px; height: 38px; cursor: ns-resize; touch-action: none; }
-.bw-knob > svg { width: 100%; height: 100%; display: block; }
+/* LEVEL: the knob, its value on the screen below it */
+.bw-level { display: grid; justify-items: center; gap: 4px; }
+.bw-level-val { display: block; width: 100%; }
+.bw-knob { display: block; width: 62px; height: 62px; cursor: ns-resize; touch-action: none; }
+.bw-knob.ir-knob > svg { width: 100%; height: 100%; display: block; }
 .bw-knob .ir-turn { transform: rotate(var(--rot)); transform-box: view-box; transform-origin: 0 0; }
 .bw-knob .ir-ptr line { stroke-width: 1.3; }
 .bw-knob:focus-visible { outline: 2px solid var(--focus-ring, #38bdf8); outline-offset: 2px; border-radius: 50%; }

@@ -23,7 +23,7 @@ The M490W takes its number from the M490 Stereo Input Module, the M470W from the
 | SHARED | The name of the tab or window on yellow, where it comes from below it. NOT SHARED when there is none. |
 | VU | The level of the shared tab. 0 VU is −18 dBFS. |
 | SHARE | Opens the browser's own picker. While it is lit it says **STOP**, and ends the share. |
-| TAP | The lamp is green while the Tap gets the audio. Beside it: the wait in ms, U = times it ran dry, D = frames dropped to stay live. |
+| TAP | The lamp is green while the Tap gets the audio. Below it: the wait in ms, U = times it ran dry, D = frames dropped to stay live. |
 
 The router's CH 2 is the same tab: the page has one share.
 
@@ -40,7 +40,7 @@ The router's CH 2 is the same tab: the page has one share.
 | LEVEL (the knob) | −60 … +6 dB; all the way down is OFF. Double-click for 0 dB. |
 | LISTEN | Plays the flow here. |
 | MUTE | Silences the headphones. The flow keeps coming. |
-| LINK | The lamp is green while the flow comes. Beside it: the wait in ms, U = times it ran dry. |
+| LINK | The lamp is green while the flow comes. Below it: the wait in ms, U = times it ran dry. |
 
 This browser keeps your picks. It never keeps MIC ON or LISTEN: after a reload nothing is sent or played until you push.
 
