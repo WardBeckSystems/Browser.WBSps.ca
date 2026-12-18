@@ -31,6 +31,7 @@
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { shownEvery, shownFrames } from '../../src/modules/visible-loop';
 import { dotName } from '../../src/views/xtm/lib/dot-name';
+import { samePhase } from '../../src/modules/rack-patch';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
 import { squareVuSvg, moveDial } from '../../src/modules/square-vu';
 import { elmaKnobSvg, installKnobDefs } from '../../src/modules/insert-rack';
@@ -249,7 +250,8 @@ export class BrowserView {
         <div class="bw-cols">${this.micHtml()}${this.hpHtml()}</div>
         <div class="wbs-mod-does">WEB BROWSER MIC / HEADPHONE MONITOR</div>
       </section></div>`;
-    if (html === this.shape) return;
+    // (a scrolling screen's phase is not a change: samePhase, rack-patch.ts)
+    if (samePhase(this.shape, html)) return;
     this.shape = html;
     const lv = mon.s.level;
     this.el.innerHTML = html.replace('\u0001LVDOT', dotName(levelText(lv), 6, '', 'red')).replace('\u0001ROT', `${knobAngle(lv).toFixed(1)}deg`).replace('\u0001LV', String(lv));
